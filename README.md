@@ -51,6 +51,8 @@ During self-play, the agent updates the **weights** of these features. So it can
   * **`hv1-weights.txt`**: Weights for the first hybrid model, hv1. 
   * **`hv2-mangala_td.cpp`**: The most advanced 2-player agent. Implements Curriculum Learning by dynamically decaying the learning rate (alpha) and exploration rate (epsilon), while progressively increasing search depth as the agent matures.
   * **`hv2-weights.txt`**: Weights for the second agent model. 
+
+  Each program loads its own weights file from the folder it runs in.
 </details>
 
 <details>

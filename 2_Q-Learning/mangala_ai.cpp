@@ -86,7 +86,7 @@ int evaluate(const vector<int>& board, int aiPlayer) {
     return board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
 }
 
-int minimax(vector<int> board, int player, int depth, int alpha, int beta, int aiPlayer) {
+int minimax(const vector<int>& board, int player, int depth, int alpha, int beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
 
     if (depth == 0 || moves.empty() || sideEmpty(board))
@@ -226,6 +226,7 @@ int main() {
             cout << "Oynamak istediginiz kuyuyu seciniz (" << rangeLow << "-" << rangeHigh << "): ";
             int move;
             cin >> move;
+            if (cin.fail() && cin.eof()) return 0;
 
             if (cin.fail()) {
                 cin.clear();

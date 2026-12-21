@@ -149,7 +149,7 @@ Scores evaluate(const vector<int>& board) {
     return v;
 }
 
-Scores maxN(vector<int> board, int player, int depth) {
+Scores maxN(const vector<int>& board, int player, int depth) {
     if (depth == 0 || totalPitStones(board) == 0) return evaluate(board);
 
     Scores best{};
@@ -234,6 +234,7 @@ int main() {
             int lo = pitStart(player), hi = lo + 5;
             cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
             cin >> move;
+            if (cin.fail() && cin.eof()) return 0;
 
             if (cin.fail()) {
                 cin.clear(); cin.ignore(10000, '\n');

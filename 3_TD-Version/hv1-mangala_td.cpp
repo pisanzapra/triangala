@@ -1,6 +1,6 @@
 // Mangala - TD ogrenme ajani (ozellik tabanli)
 //   g++ -std=c++17 -O2 -o mangala_td mangala_td.cpp
-//   menuden 1) egit, 2) oyna, 3) egit+oyna (agirliklar weights.txt)
+//   menuden 1) egit, 2) oyna, 3) egit+oyna (agirliklar hv1-weights.txt)
 // V(s) = w . phi(s),  w += alpha * (hedef - V(s)) * phi(s)
 // sira rakibe gecerse sonraki V eksi isaretle giriyor (negamax)
 
@@ -84,7 +84,7 @@ int evaluateMM(const vector<int>& board, int aiPlayer) {
     int other = otherPlayer(aiPlayer);
     return board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
 }
-int minimax(vector<int> board, int player, int depth, int alpha, int beta, int aiPlayer) {
+int minimax(const vector<int>& board, int player, int depth, int alpha, int beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
     if (depth == 0 || moves.empty() || sideEmpty(board)) return evaluateMM(board, aiPlayer);
     bool maximizing = (player == aiPlayer);
@@ -183,7 +183,7 @@ double evaluateHybrid(const vector<int>& board, int leafPlayer, int aiPlayer) {
     return banked + future;
 }
 
-double minimaxHybrid(vector<int> board, int player, int depth, double alpha, double beta, int aiPlayer) {
+double minimaxHybrid(const vector<int>& board, int player, int depth, double alpha, double beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
     if (moves.empty() || sideEmpty(board)) return evaluateMM(board, aiPlayer);
     if (depth == 0) return evaluateHybrid(board, player, aiPlayer); // yaprak -> V
@@ -229,33 +229,18 @@ double targetAfter(const vector<int>& b, int player, int myBefore, int oppBefore
     return res.nextPlayer == player ? reward + GAMMA*vNext : reward - GAMMA*vNext;
 }
 
-struct MoveChoice { int index; array<double, NUM_FEATURES> phiState; double target; };
-
-MoveChoice pickMove(const vector<int>& board, int player, double epsilon, bool training) {
-    vector<int> moves = getValidMoves(board, player);
-    array<double, NUM_FEATURES> phiState = extractFeatures(canonicalPits(board, player));
-
-    uniform_real_distribution<double> coin(0.0, 1.0);
-    if (training && coin(rng) < epsilon) {
-        uniform_int_distribution<int> d(0, (int)moves.size()-1);
-        int chosen = moves[d(rng)];
-        vector<int> nb = board;
-        int myBefore = nb[ownStoreIdx(player)], oppBefore = nb[ownStoreIdx(otherPlayer(player))];
-        MoveResult res = applyMove(nb, player, chosen);
-        double target = targetAfter(nb, player, myBefore, oppBefore, res);
-        return {chosen, phiState, target};
-    }
-
-    int bestMove = moves[0];
-    double bestVal = -1e18, bestTarget = 0;
-    for (int m : moves) {
+// 1 adim bakip en iyi hedefi veren hamle
+int pickGreedy(const vector<int>& board, int player) {
+    int bestMove = -1;
+    double bestVal = -1e18;
+    for (int m : getValidMoves(board, player)) {
         vector<int> nb = board;
         int myBefore = nb[ownStoreIdx(player)], oppBefore = nb[ownStoreIdx(otherPlayer(player))];
         MoveResult res = applyMove(nb, player, m);
         double target = targetAfter(nb, player, myBefore, oppBefore, res);
-        if (target > bestVal) { bestVal = target; bestMove = m; bestTarget = target; }
+        if (target > bestVal) { bestVal = target; bestMove = m; }
     }
-    return {bestMove, phiState, bestTarget};
+    return bestMove;
 }
 
 int TRAIN_SEARCH_DEPTH = 2;
@@ -320,7 +305,7 @@ int playEvalGame(int agentPlayer, int opponentType, int opponentDepth, int rando
         int index;
         if (player == agentPlayer) {
             index = (agentSearchDepth > 0) ? chooseHybridMove(board, player, agentSearchDepth)
-                                            : pickMove(board, player, 0.0, false).index;
+                                            : pickGreedy(board, player);
         }
         else if (opponentType == 0) { uniform_int_distribution<int> d(0,(int)moves.size()-1); index = moves[d(rng)]; }
         else index = chooseMinimaxMove(board, player, opponentDepth);
@@ -343,6 +328,8 @@ double evalWinRateVsMinimax(int numGames, int depth, int agentSearchDepth) {
     return (double)wins / numGames;
 }
 
+const char* WEIGHTS_FILE = "hv1-weights.txt";
+
 bool loadWeights(const string& path) {
     ifstream in(path);
     if (!in) return false;
@@ -357,9 +344,9 @@ void saveWeights(const string& path) {
 // --- modlar ---
 
 void runTraining(long long episodes) {
-    bool loaded = loadWeights("weights.txt");
-    cout << (loaded ? "Onceki agirliklar (weights.txt) yuklendi, egitime devam ediliyor.\n"
-                     : "Sifirdan baslaniyor (weights.txt bulunamadi).\n");
+    bool loaded = loadWeights(WEIGHTS_FILE);
+    cout << (loaded ? "Onceki agirliklar (hv1-weights.txt) yuklendi, egitime devam ediliyor.\n"
+                     : "Sifirdan baslaniyor (hv1-weights.txt bulunamadi).\n");
     cout << episodes << " self-play oyunuyla egitim basliyor...\n";
 
     auto t0 = chrono::high_resolution_clock::now();
@@ -384,11 +371,11 @@ void runTraining(long long episodes) {
                  << "   Hibrit(arama+V): " << (wrHybrid*100) << "%\n";
             cout << "  Minimax(d3)e karsi -> 1-adim: " << (wrMM3_1ply*100) << "%"
                  << "   Hibrit(arama+V): " << (wrMM3_hybrid*100) << "%\n";
-            saveWeights("weights.txt");
+            saveWeights(WEIGHTS_FILE);
         }
     }
-    saveWeights("weights.txt");
-    cout << "\nEgitim bitti. Agirliklar weights.txt dosyasina kaydedildi.\n";
+    saveWeights(WEIGHTS_FILE);
+    cout << "\nEgitim bitti. Agirliklar hv1-weights.txt dosyasina kaydedildi.\n";
 }
 
 void playVsAgent() {
@@ -414,6 +401,7 @@ void playVsAgent() {
             int lo = player==1?1:8, hi = player==1?6:13;
             cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
             cin >> index;
+            if (cin.fail() && cin.eof()) return;
             if (cin.fail()) { cin.clear(); cin.ignore(10000,'\n'); cout << "Gecersiz giris!\n"; continue; }
             vector<int> valid = getValidMoves(board, player);
             if (find(valid.begin(), valid.end(), index) == valid.end()) {
@@ -434,8 +422,8 @@ void playVsAgent() {
 }
 
 void runPlay() {
-    if (!loadWeights("weights.txt")) {
-        cout << "weights.txt bulunamadi! Once 1 ile egit\n";
+    if (!loadWeights(WEIGHTS_FILE)) {
+        cout << "hv1-weights.txt bulunamadi! Once 1 ile egit\n";
         return;
     }
     cout << "Egitilmis ajana karsi oynuyorsun. Sen Oyuncu 1'sin.\n";
@@ -454,7 +442,7 @@ int main() {
     cout << "   MANGALA - TD-Ogrenme Ajani\n";
     cout << "======================================\n";
     cout << "1) Egit\n";
-    cout << "2) Oyna (weights.txt ile)\n";
+    cout << "2) Oyna (hv1-weights.txt ile)\n";
     cout << "3) Egit ve oyna\n";
     cout << "Seciminiz: ";
 

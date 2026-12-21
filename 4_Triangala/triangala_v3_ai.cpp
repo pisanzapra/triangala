@@ -125,7 +125,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
                 cout << "Iki secenek var: (A) Oyuncu " << others[0] << "'dan " << board[oppA] << " tas"
                      << "  (B) Oyuncu " << others[1] << "'den " << board[oppB] << " tas\n";
                 cout << "Hangisini kapmak istersiniz? (A/B): ";
-                char c; cin >> c;
+                char c = 'B'; cin >> c;
                 chosen = (c == 'a' || c == 'A') ? oppA : oppB;
             } else {
                 // AI: onde olani vur
@@ -270,7 +270,7 @@ ValueVec evaluateLeaf(const vector<int>& board) {
 typedef chrono::steady_clock Clock;
 
 // max^n'de alfa-beta yok, onun yerine sure limitli iteratif derinlestirme
-ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point& deadline) {
+ValueVec maxN(const vector<int>& board, int player, int depth, const Clock::time_point& deadline) {
     bool over;
     if (ELIMINATION_MODE == 1) over = (countActivePlayers(board) <= 1);
     else over = (totalPitStones(board) == 0);
@@ -381,6 +381,7 @@ int main() {
             int lo = pitStart(player), hi = lo + 5;
             cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
             cin >> move;
+            if (cin.fail() && cin.eof()) return 0;
 
             if (cin.fail()) {
                 cin.clear(); cin.ignore(10000, '\n');

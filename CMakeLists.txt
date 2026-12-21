@@ -8,6 +8,8 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2")
 
 # 2 kisilik TD ajani
 add_executable(td_agent 3_TD-Version/hv2-mangala_td.cpp)
+# egitilmis agirliklar build klasorune de kopyalansin
+configure_file(3_TD-Version/hv2-weights.txt hv2-weights.txt COPYONLY)
 
 # 3 kisilik triangala
 add_executable(triangala 4_Triangala/triangala_final.cpp)

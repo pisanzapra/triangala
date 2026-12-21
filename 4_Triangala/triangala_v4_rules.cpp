@@ -118,7 +118,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
                 cout << "Iki secenek var: (A) Oyuncu " << others[0] << "'dan " << board[oppA] << " tas"
                      << "  (B) Oyuncu " << others[1] << "'den " << board[oppB] << " tas\n";
                 cout << "Hangisini kapmak istersiniz? (A/B): ";
-                char c; cin >> c;
+                char c = 'B'; cin >> c;
                 chosen = (c == 'a' || c == 'A') ? oppA : oppB;
             } else {
                 chosen = (board[oppA] >= board[oppB]) ? oppA : oppB; // sim: buyuk olani al
@@ -272,6 +272,7 @@ int main() {
         cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
         int move;
         cin >> move;
+        if (cin.fail() && cin.eof()) return 0;
 
         if (cin.fail()) {
             cin.clear(); cin.ignore(10000, '\n');

@@ -1,6 +1,6 @@
 // Mangala - TD ogrenme ajani (ozellik tabanli)
 //   g++ -std=c++17 -O2 -o mangala_td mangala_td.cpp
-//   menuden 1) egit, 2) oyna, 3) egit+oyna (agirliklar weights.txt)
+//   menuden 1) egit, 2) oyna, 3) egit+oyna (agirliklar v1-weights.txt)
 // V(s) = w . phi(s),  w += alpha * (hedef - V(s)) * phi(s)
 // sira rakibe gecerse sonraki V eksi isaretle giriyor (negamax)
 
@@ -84,7 +84,7 @@ int evaluateMM(const vector<int>& board, int aiPlayer) {
     int other = otherPlayer(aiPlayer);
     return board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
 }
-int minimax(vector<int> board, int player, int depth, int alpha, int beta, int aiPlayer) {
+int minimax(const vector<int>& board, int player, int depth, int alpha, int beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
     if (depth == 0 || moves.empty() || sideEmpty(board)) return evaluateMM(board, aiPlayer);
     bool maximizing = (player == aiPlayer);
@@ -256,6 +256,8 @@ double evalWinRateVsMinimax(int numGames, int depth) {
     return (double)wins / numGames;
 }
 
+const char* WEIGHTS_FILE = "v1-weights.txt";
+
 bool loadWeights(const string& path) {
     ifstream in(path);
     if (!in) return false;
@@ -270,9 +272,9 @@ void saveWeights(const string& path) {
 // --- modlar ---
 
 void runTraining(long long episodes) {
-    bool loaded = loadWeights("weights.txt");
-    cout << (loaded ? "Onceki agirliklar (weights.txt) yuklendi, egitime devam ediliyor.\n"
-                     : "Sifirdan baslaniyor (weights.txt bulunamadi).\n");
+    bool loaded = loadWeights(WEIGHTS_FILE);
+    cout << (loaded ? "Onceki agirliklar (v1-weights.txt) yuklendi, egitime devam ediliyor.\n"
+                     : "Sifirdan baslaniyor (v1-weights.txt bulunamadi).\n");
     cout << episodes << " self-play oyunuyla egitim basliyor...\n";
 
     auto t0 = chrono::high_resolution_clock::now();
@@ -292,11 +294,11 @@ void runTraining(long long episodes) {
                  << " | Rastgele: " << (wrRandom*100) << "%"
                  << " | Minimax(d3): " << (wrMM3*100) << "%"
                  << " | sure: " << sec << "s\n";
-            saveWeights("weights.txt");
+            saveWeights(WEIGHTS_FILE);
         }
     }
-    saveWeights("weights.txt");
-    cout << "\nEgitim bitti. Agirliklar weights.txt dosyasina kaydedildi.\n";
+    saveWeights(WEIGHTS_FILE);
+    cout << "\nEgitim bitti. Agirliklar v1-weights.txt dosyasina kaydedildi.\n";
 }
 
 void playVsAgent() {
@@ -322,6 +324,7 @@ void playVsAgent() {
             int lo = player==1?1:8, hi = player==1?6:13;
             cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
             cin >> index;
+            if (cin.fail() && cin.eof()) return;
             if (cin.fail()) { cin.clear(); cin.ignore(10000,'\n'); cout << "Gecersiz giris!\n"; continue; }
             vector<int> valid = getValidMoves(board, player);
             if (find(valid.begin(), valid.end(), index) == valid.end()) {
@@ -342,8 +345,8 @@ void playVsAgent() {
 }
 
 void runPlay() {
-    if (!loadWeights("weights.txt")) {
-        cout << "weights.txt bulunamadi! Once 1 ile egit\n";
+    if (!loadWeights(WEIGHTS_FILE)) {
+        cout << "v1-weights.txt bulunamadi! Once 1 ile egit\n";
         return;
     }
     cout << "Egitilmis ajana karsi oynuyorsun. Sen Oyuncu 1'sin.\n";
@@ -362,7 +365,7 @@ int main() {
     cout << "   MANGALA - TD-Ogrenme Ajani\n";
     cout << "======================================\n";
     cout << "1) Egit\n";
-    cout << "2) Oyna (weights.txt ile)\n";
+    cout << "2) Oyna (v1-weights.txt ile)\n";
     cout << "3) Egit ve oyna\n";
     cout << "Seciminiz: ";
 
