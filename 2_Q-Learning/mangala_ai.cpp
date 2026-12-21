@@ -1,23 +1,6 @@
-// Mangala (Mancala/Kalah) - 2 Kisilik + Bilgisayara Karsi (Minimax/Alpha-Beta AI)
-// -----------------------------------------------------------------
-// Board duzeni (Mangala0.cpp ile ayni):
-//  - board[1..6]  : Oyuncu 1'in kuyulari
-//  - board[8..13] : Oyuncu 2'nin kuyulari
-//  - board[7]     : Oyuncu 1'in hazinesi
-//  - board[0]     : Oyuncu 2'nin hazinesi
-//
-// AI KISMI (Minimax + Alpha-Beta Budama):
-//  - Bilgisayar, olasi tum hamleleri belli bir "derinlige" (kac hamle ileriye
-//    bakacagi) kadar simule eder, her sonuc icin bir puan hesaplar
-//    (kendi hazinesi - rakip hazinesi) ve kendisi icin en iyi, rakip icin en
-//    kotu sonucu veren hamleyi secer (minimax).
-//  - Alpha-beta budama, zaten daha kotu oldugu kanitlanmis dallari erken
-//    keserek aramayi hizlandirir (sonuc degismez, sadece daha hizli bulunur).
-//  - Ekstra tur kazanma kurali (son tas kendi hazinesine duserse tekrar oyna)
-//    aramada da doğru şekilde temsil edilir: bir sonraki "hamle sahibi"
-//    applyMove()'un dondurdugu nextPlayer'a gore belirlenir, illa sira
-//    degismez.
-// -----------------------------------------------------------------
+// Mangala - 2 kisilik, bilgisayara karsi (minimax + alpha-beta)
+// board[1..6] P1 kuyulari, board[7] P1 hazine
+// board[8..13] P2 kuyulari, board[0] P2 hazine
 
 #include <iostream>
 #include <vector>
@@ -26,8 +9,6 @@
 #include <limits>
 
 using namespace std;
-
-// ---------------------- Ortak yardimci fonksiyonlar ----------------------
 
 int ownStoreIdx(int player) { return player == 1 ? 7 : 0; }
 int oppStoreIdx(int player) { return player == 1 ? 0 : 7; }
@@ -43,10 +24,7 @@ struct MoveResult {
     bool gameOver;
 };
 
-// Tek bir hamleyi verilen board uzerinde uygular (taslari dagitir, capture ve
-// ekstra tur kurallarini isletir, oyun bitti mi kontrol eder). Hem gercek
-// oyun hem de AI aramasi bu AYNI fonksiyonu kullanir; boylece kurallar iki
-// yerde de birebir tutarli olur.
+// hem oyun hem minimax bunu kullaniyor
 MoveResult applyMove(vector<int>& board, int player, int index) {
     int stones = board[index];
     board[index] = 0;
@@ -57,7 +35,7 @@ MoveResult applyMove(vector<int>& board, int player, int index) {
 
     while (stones > 0) {
         idx = (idx + 1) % 14;
-        if (idx == oppStore) continue; // rakibin hazinesi atlanir
+        if (idx == oppStore) continue; // rakip hazine atla
         board[idx]++;
         stones--;
         lastIndex = idx;
@@ -98,10 +76,9 @@ vector<int> getValidMoves(const vector<int>& board, int player) {
     return moves;
 }
 
-// ------------------------------- AI (Minimax) -------------------------------
+// ---- AI ----
 
-// Basit degerlendirme fonksiyonu: AI'nin hazinesi - rakibin hazinesi.
-// Oyun bitmemisse bile "su an bu board AI icin ne kadar iyi" sorusuna cevap verir.
+// hazine farki
 int evaluate(const vector<int>& board, int aiPlayer) {
     int other = (aiPlayer == 1) ? 2 : 1;
     return board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
@@ -134,12 +111,11 @@ int minimax(vector<int> board, int player, int depth, int alpha, int beta, int a
             best = min(best, val);
             beta = min(beta, best);
         }
-        if (beta <= alpha) break; // alpha-beta budama
+        if (beta <= alpha) break;
     }
     return best;
 }
 
-// Kok seviyesinde: her olasi hamleyi dener, en iyi puani veren kuyuyu dondurur.
 int chooseAIMove(const vector<int>& board, int aiPlayer, int depth) {
     vector<int> moves = getValidMoves(board, aiPlayer);
     int bestMove = moves.front();
@@ -159,8 +135,6 @@ int chooseAIMove(const vector<int>& board, int aiPlayer, int depth) {
     }
     return bestMove;
 }
-
-// -------------------------------- Oyun Sinifi --------------------------------
 
 class MangalaGame {
 private:
@@ -211,10 +185,8 @@ public:
     }
 };
 
-// ----------------------------------- main -----------------------------------
-
 int main() {
-    cout.setf(ios::unitbuf); // her yazmadan sonra otomatik flush et
+    cout.setf(ios::unitbuf);
     cout << "======================================\n";
     cout << "        MANGALA\n";
     cout << "======================================\n";
@@ -226,7 +198,7 @@ int main() {
     cin >> modeChoice;
     bool vsAI = (modeChoice == 2);
     int aiPlayer = 2;
-    int aiDepth = 9; // varsayilan: Orta
+    int aiDepth = 9; // orta
 
     if (vsAI) {
         cout << "\nZorluk sec:\n";

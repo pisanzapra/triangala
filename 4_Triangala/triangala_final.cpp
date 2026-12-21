@@ -1,20 +1,9 @@
-// TRIANGALA (3+ Player Mangala) - Last Rule Set - DIRECTORS FINAL CUT
-// -----------------------------------------------------------------
-// BOARD DUZENI (21 pozisyon, indeks 0-20):
-//   1-6   : Oyuncu 1'in kuyulari       7  : Oyuncu 1'in hazinesi
-//   8-13  : Oyuncu 2'nin kuyulari      14 : Oyuncu 2'nin hazinesi
-//   15-20 : Oyuncu 3'un kuyulari       0  : Oyuncu 3'un hazinesi
-//
-// UYGULANAN İDEAL KURALLAR:
-// 1) ORİJİNAL DAĞITIM: Bir kuyudan tas alinirken, eger kuyuda 1'den 
-//    fazla tas varsa ilk tas alinan kuyuya birakilir, kalani dagitilir. 
-//    Tek tas varsa o tas alinip bir sonraki kuyuya birakilir.
-// 2) CIFTLEME KURALI: Son tas, HERHANGI bir rakibin kuyusuna duser 
-//    ve o kuyudaki tas sayisini CIFT (2, 4, 6, 8) yaparsa taslar kapilir.
-// 3) CANLI KUYU SİSTEMİ: Kuyusu bosalan oyuncu kalici olarak elenmez.
-//    O tur pas gecer ancak rakipleri tas dagitirken o kuyulara tas
-//    birakmaya devam eder.
-// -----------------------------------------------------------------
+// Triangala - 3 kisilik Mangala, son kurallar
+// 1-6 P1 kuyu, 7 P1 hazine | 8-13 P2 kuyu, 14 P2 hazine | 15-20 P3 kuyu, 0 P3 hazine
+// kurallar:
+//  1) klasik dagitim (ilk tas ayni kuyuya, tek tas varsa yandakine)
+//  2) ciftleme: son tas rakip kuyuyu cift yaparsa al
+//  3) canli kuyu: bosalan elenmiyor, pas geciyor
 
 #include <iostream>
 #include <vector>
@@ -75,26 +64,19 @@ MoveResult applyMove(vector<int>& board, int player, int index) {
     int idx = index;
     int lastIndex = index;
 
-    // Rule 1: OG Turkish Mangala Distrubition
+    // kural 1
     if (stones == 1) {
-        // Sadece 1 tas varsa, alinan kuyu bosalir, tas bir sonrakine gecer
-        // NOT: index buraya HER ZAMAN mevcut oyuncunun KENDI kuyu araligindan
-        // gelir (getValidMoves ve main() girdi dogrulamasi bunu garanti eder).
-        // Board duzeninde her oyuncunun 6 kuyusunun hemen ardindan YALNIZCA
-        // kendi hazinesi gelir (1-6->7, 8-13->14, 15-20->0) - hicbir kuyunun
-        // hemen sonrasi BASKA bir oyuncunun hazinesi olamaz. Bu yuzden tek
-        // adimlik ilerleme hicbir zaman bir hazine atlamaya ihtiyac duymaz;
-        // bir dongu yerine dogrudan tek adim yeterli ve daha sade
+        // tek tas: yandakine gec (yanda hep kendi hazinesi var, atlama gerekmiyor)
         idx = (idx + 1) % NUM_POS;
         board[idx]++;
         lastIndex = idx;
     } else {
-        // birden fazla tas varsa, alinan ilk tas o kuyuya birakilir
+        // ilk tas ayni kuyuya
         board[index]++;
         stones--;
         while (stones > 0) {
             idx = (idx + 1) % NUM_POS;
-            if (isStore(idx) && idx != ownSt) continue; // Rakip hazinesini atla
+            if (isStore(idx) && idx != ownSt) continue; // rakip hazine
             board[idx]++;
             stones--;
             lastIndex = idx;
@@ -103,28 +85,28 @@ MoveResult applyMove(vector<int>& board, int player, int index) {
 
     bool extraTurn = (lastIndex == ownSt);
 
-    // Rule 2: Doubling
+    // kural 2: ciftleme
     if (!extraTurn && !isOwnPit(player, lastIndex) && !isStore(lastIndex)) {
-        if (board[lastIndex] % 2 == 0) { // 2, 4, 6, 8 vb. cift sayiysa
+        if (board[lastIndex] % 2 == 0) {
             board[ownSt] += board[lastIndex];
             board[lastIndex] = 0;
         }
     }
 
-    // Rule 3: Living Hole (Canli Kuyu) - game ends when all holes are empty (oyun tum 18 kuyu tamamen bosalinca biter)
+    // kural 3: canli kuyu, 18 kuyu da bosalinca bitiyor
     bool over = (totalPitStones(board) == 0);
 
     int nextPlayer = player;
     if (!over) {
         int candidate = extraTurn ? player : nextInRotation(player);
         int guard = 0;
-        // Sirasi gelen oyuncunun kuyulari bossa pas gecer (digerleri tas birakana kadar)
+        // kuyulari bossa pas
         while (isPlayerOut(board, candidate) && guard < 3) { 
             candidate = nextInRotation(candidate); 
             guard++; 
         }
         nextPlayer = candidate;
-        if (guard >= 3) over = true; // Sonsuz pas gecme guvenligi
+        if (guard >= 3) over = true;
     }
     
     return {nextPlayer, over};
@@ -150,7 +132,7 @@ void printBoard(const vector<int>& board) {
     cout << " | Hazine1: " << board[7] << "\n\n";
 }
 
-// 3 PLATER AI (max^n search)
+// --- AI (max^n) ---
 
 using ValueVec = array<double, 4>; 
 
@@ -178,7 +160,7 @@ ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point&
     if (depth == 0 || Clock::now() >= deadline) return evaluateLeaf(board);
 
     vector<int> moves = getValidMoves(board, player);
-    if (moves.empty()) return evaluateLeaf(board); // Segfault guvenligi
+    if (moves.empty()) return evaluateLeaf(board);
 
     ValueVec best{};
     double bestOwn = -1e18;
@@ -198,7 +180,7 @@ ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point&
 
 int chooseMaxNMove(const vector<int>& board, int player, int maxDepth, int timeBudgetMs = 2000) {
     vector<int> moves = getValidMoves(board, player);
-    if (moves.empty()) return -1; // Cok nadir uc durum icin Segfault guvenligi
+    if (moves.empty()) return -1;
 
     static std::mt19937 rng(std::random_device{}());
     const double EPS = 1e-9;
@@ -206,10 +188,10 @@ int chooseMaxNMove(const vector<int>& board, int player, int maxDepth, int timeB
     int bestMove = moves.front();
     Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeBudgetMs);
 
-    // Iteratif Derinlestirme
+    // iteratif derinlestirme
     for (int d = 1; d <= maxDepth; ++d) {
         double bestOwn = -1e18;
-        vector<int> bestMovesThisDepth; // esit degerli hamleleri biriktir (tie-break icin)
+        vector<int> bestMovesThisDepth; // esitler
         bool ranOutOfTime = false;
 
         for (int m : moves) {
@@ -227,10 +209,7 @@ int chooseMaxNMove(const vector<int>& board, int player, int maxDepth, int timeB
             }
         }
         if (ranOutOfTime) break;
-        // esit degerli hamle varsa birden fazla, aralarindan rastgele secim yapilsin
-        // rng() % n modulo-bias tasiyabilecegi icin (n, 2^32'yi tam bolmuyorsa
-        // bazi degerler istatistiksel olarak cok hafif kayirilir) std::uniform_int_distribution
-        // kullaniyoruz - bu, [0, n-1] araliginda gercekten esit dagilim garantiler.
+        // esitlerden rastgele sec
         std::uniform_int_distribution<size_t> dist(0, bestMovesThisDepth.size() - 1);
         bestMove = bestMovesThisDepth[dist(rng)];
     }
@@ -267,14 +246,11 @@ int main() {
     }
 
     vector<int> board(NUM_POS, STONES_PER_PIT);
-    board[0] = board[7] = board[14] = 0; // Hazineler bos baslar
+    board[0] = board[7] = board[14] = 0;
     int player = 1;
     bool gameOver = false;
     int moveCount = 0;
-    // Guvenlik siniri: Canli Kuyu sisteminde teorik olarak (ozellikle capture
-    // hic tetiklenmeyen kotu sansli/inatci oyunlarda) oyun cok uzayabilir.
-    // 200+ simule oyunda hicbir zaman 160 hamleyi gecmedi, ama insan oyuncular
-    // kasten oyalayabilecegi icin ucuz bir guvenlik agi olarak birakildi.
+    // oyun sonsuza gitmesin diye limit (simde 160'i hic gecmedi)
     const int MAX_MOVES = 1000;
 
     while (!gameOver) {
@@ -286,7 +262,7 @@ int main() {
         if (isAI[player]) {
             cout << "AI dusunuyor...\n";
             move = chooseMaxNMove(board, player, aiDepth[player], 2000);
-            if (move == -1) break; // Olasiligi dusuk guvenlik cikisi
+            if (move == -1) break;
             cout << "AI (Oyuncu " << player << ") " << move << " numarali kuyuyu oynadi.\n";
         } else {
             int lo = pitStart(player), hi = lo + 5;

@@ -1,28 +1,9 @@
-// Mangala - Ozellik Tabanli TD-Ogrenme Ajani (SON SURUM)
-// -----------------------------------------------------------------
-// KULLANIM:
+// Mangala - TD ogrenme ajani (ozellik tabanli)
 //   g++ -std=c++17 -O2 -o mangala_td mangala_td.cpp
-//
-//   ./mangala_td train 300000     -> 300.000 self-play oyunuyla egitir,
-//                                     weights.txt varsa YUKLEYIP devam eder,
-//                                     sonunda tekrar weights.txt'e kaydeder.
-//   ./mangala_td play             -> weights.txt'i yukler, sana karsi oynar.
-//
-// NASIL CALISIYOR (ozet):
-//   - Board, "sirasi gelen oyuncunun bakis acisiyla" 12 sayilik bir durum
-//     olarak goruluyor (once ham tabloyu denedik, durum uzayi cok buyuk
-//     oldugu icin ogrenemedi - bkz. asagidaki not). Bu durumdan 17 sayilik
-//     bir "ozellik vektoru" (phi) cikariyoruz.
-//   - V(durum) = w . phi(durum)  (dogrusal deger fonksiyonu)
-//   - Her hamlede: olasi her secenegi 1 adim simule edip hangisinin en
-//     iyi V sonucunu verdigine bakarak hamle seciliyor (kucuk ihtimalle
-//     rastgele = kesif).
-//   - TD guncellemesi: w += alpha * (hedef - V(durum)) * phi(durum)
-//     hedef = bu hamledeki anlik odul + (sira hala bendeyse) gamma*V(sonraki)
-//                                       (sira rakipteyse) - gamma*V(sonraki)
-//     (Sıra rakibe geçtiğinde eksi işaret kullanılır çünkü rakibin en iyi
-//      hamlesi bizim için en kötüsüdür - sıfır toplamlı oyun, negamax mantığı.)
-// -----------------------------------------------------------------
+//   ./mangala_td train 300000   -> egit (weights.txt varsa ondan devam)
+//   ./mangala_td play           -> weights.txt ile oyna
+// V(s) = w . phi(s),  w += alpha * (hedef - V(s)) * phi(s)
+// sira rakibe gecerse sonraki V eksi isaretle giriyor (negamax)
 
 #include <iostream>
 #include <vector>
@@ -36,7 +17,7 @@
 
 using namespace std;
 
-// ---------------------- Oyun kurallari ----------------------
+// --- kurallar ---
 
 int ownStoreIdx(int player) { return player == 1 ? 7 : 0; }
 int oppStoreIdx(int player) { return player == 1 ? 0 : 7; }
@@ -93,7 +74,7 @@ void printBoard(const vector<int>& board) {
     cout << "\n\n";
 }
 
-// --- Referans rakip (test/egitim degerlendirmesi icin): onceki minimax ---
+// eski minimax, test rakibi olarak
 int evaluateMM(const vector<int>& board, int aiPlayer) {
     int other = otherPlayer(aiPlayer);
     return board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
@@ -129,7 +110,7 @@ int chooseMinimaxMove(const vector<int>& board, int aiPlayer, int depth) {
     return bestMove;
 }
 
-// ---------------------------- OGRENILEN DEGER FONKSIYONU ----------------------------
+// --- deger fonksiyonu ---
 
 const int NUM_FEATURES = 26;
 
@@ -146,19 +127,15 @@ array<int,12> canonicalPits(const vector<int>& board, int player) {
 }
 
 // 0: bias
-// 1-6: kendi kuyularim (ham)
-// 7-12: rakibin kuyulari (ham)
-// 13: kendi bos kuyu sayim
-// 14: rakibin bos kuyu sayisi
-// 15: kendi tas kapma tehdidim (toplam)
-// 16: rakibin tas kapma tehdidi (toplam)
-// --- CIFTLEME (interaction) OZELLIKLERI: dogrusal modelin tek basina goremedigi
-//     "VE" tipi kombinasyonlari yakalamak icin iki ozelligin CARPIMI ---
-// 17: myThreat x myEmpty       (cok bos kuyum VE yuksek kapma potansiyelim varsa daha da onemli)
-// 18: oppThreat x oppEmpty     (rakibin cok bos kuyusu VE yuksek risk altindaysa daha da tehlikeli)
-// 19: myThreat x oppThreat     (karsilikli gerilim - iki taraf da tehdit altinda)
-// 20-25: my[i] x opp[mirror(i)] her cift icin ayri ayri (hangi ozel kuyu ciftinin
-//        birlikte durumunun onemli oldugunu ogrenebilsin diye, tek bir toplam yerine)
+// 1-6: benim kuyular
+// 7-12: rakip kuyular
+// 13/14: bos kuyu sayisi (ben/rakip)
+// 15/16: kapma tehdidi (ben/rakip)
+// carpim ozellikleri (lineer model tek basina yakalayamiyor):
+// 17: myThreat*myEmpty
+// 18: oppThreat*oppEmpty
+// 19: myThreat*oppThreat
+// 20-25: my[i]*opp[mirror(i)]
 array<double, NUM_FEATURES> extractFeatures(const array<int,12>& p) {
     array<double, NUM_FEATURES> f{};
     f[0] = 1.0;
@@ -192,14 +169,8 @@ double V(const array<double, NUM_FEATURES>& phi) {
     return s;
 }
 
-// ---------------------------- HIBRIT: ARAMA + OGRENILEN V ----------------------------
-// AlphaGo/AlphaZero mantigi: Minimax'in "kor beyinli" hazine-farki degerlendirmesi
-// yerine, agacin kesildigi yaprak dugumlerde OGRENILMIS V(phi) fonksiyonunu kullan.
-// Onemli detay: V(durum) "sirasi gelen oyuncunun BAKIS ACISINDAN gelecekteki kazanc"
-// anlamina gelir - sabit bir aiPlayer bakis acisi degil. Bu yuzden yaprakta:
-//   deger = (su ana kadar biriken hazine farki) + (isareti dogru cevrilmis V tahmini)
-// Sira aiPlayer'daysa V oldugu gibi eklenir; sira rakipteyse EKSI eklenir (sifir
-// toplamli oyun - rakibin kendisi icin iyi olan bizim icin kotudur).
+// --- hibrit: minimax + yapraklarda ogrenilen V ---
+// V sirasi gelenin bakisindan, rakipteyse eksi ile ekle
 double evaluateHybrid(const vector<int>& board, int leafPlayer, int aiPlayer) {
     int other = otherPlayer(aiPlayer);
     double banked = board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
@@ -213,8 +184,8 @@ double minimaxHybrid(vector<int> board, int player, int depth, double alpha, dou
     vector<int> moves = getValidMoves(board, player);
     bool p1Empty = true; for (int i=1;i<=6;++i) if (board[i]>0){p1Empty=false;break;}
     bool p2Empty = true; for (int i=8;i<=13;++i) if (board[i]>0){p2Empty=false;break;}
-    if (moves.empty() || p1Empty || p2Empty) return evaluateMM(board, aiPlayer); // gercek oyun sonu - sadece biriken fark
-    if (depth == 0) return evaluateHybrid(board, player, aiPlayer); // derinlik kesme - ogrenilen tahmin devreye girer
+    if (moves.empty() || p1Empty || p2Empty) return evaluateMM(board, aiPlayer);
+    if (depth == 0) return evaluateHybrid(board, player, aiPlayer); // yaprak -> V
 
     bool maximizing = (player == aiPlayer);
     double best = maximizing ? -1e18 : 1e18;
@@ -293,8 +264,8 @@ MoveChoice pickMove(const vector<int>& board, int player, double epsilon, bool t
     return {bestMove, phiState, bestTarget};
 }
 
-int TRAIN_SEARCH_DEPTH = 3; // egitimin OLGUN (son) asamasindaki arama derinligi - checkpoint raporlarinda bu kullanilir
-int PLAY_SEARCH_DEPTH = 10; // insana karsi oynarken kullanilan arama derinligi (benchmark: en kotu durumda ~170ms, cok hizli)
+int TRAIN_SEARCH_DEPTH = 3;
+int PLAY_SEARCH_DEPTH = 10; // ~170ms worst case
 
 int playTrainingEpisode(double epsilon, int searchDepth) {
     vector<int> board(14, 4); board[0] = board[7] = 0;
@@ -315,9 +286,7 @@ int playTrainingEpisode(double epsilon, int searchDepth) {
             uniform_int_distribution<int> d(0, (int)moves.size()-1);
             index = moves[d(rng)];
         } else {
-            // ARTIK 1-adim degil, kucuk bir ARAMA (hibrit minimax) ile hamle seciliyor.
-            // Boylece self-play sirasinda ajan, kendi aramasinin bulacagi 2-3 hamle
-            // sonraki tuzaklari bizzat tecrube ediyor (ayri bir sabit rakibe gerek kalmadan).
+            // 1 adim yerine kucuk arama ile sec
             index = chooseHybridMove(board, player, searchDepth);
         }
 
@@ -404,7 +373,7 @@ void saveWeights(const string& path) {
     for (double w : weights) out << w << " ";
 }
 
-// ---------------------------- MODLAR ----------------------------
+// --- modlar ---
 
 void runTraining(long long episodes) {
     bool loaded = loadWeights("weights.txt");
@@ -414,19 +383,15 @@ void runTraining(long long episodes) {
 
     auto t0 = chrono::high_resolution_clock::now();
     double epsilonStart = 0.3, epsilonEnd = 0.02;
-    double alphaStart = 0.001, alphaEnd = 0.0001; // gec donemde daha kucuk adimlarla ince ayar (onceki "zipla­yan" kararsizligi azaltir)
+    double alphaStart = 0.001, alphaEnd = 0.0001;
     long long checkpoint = max((long long)1000, episodes / 10);
 
     for (long long ep = 1; ep <= episodes; ++ep) {
         double frac = (double)ep / episodes;
         double epsilon = epsilonStart + (epsilonEnd - epsilonStart) * frac;
-        ALPHA = alphaStart + (alphaEnd - alphaStart) * frac; // ogrenme orani zamanla kuculuyor
+        ALPHA = alphaStart + (alphaEnd - alphaStart) * frac;
 
-        // KADEMELI DERINLIK (curriculum): V henuz gurultuluyken derin arama hatalari
-        // buyutur (kotu bir degerlendirmeyi "sonuna kadar arar"). Once sig aramayla
-        // (depth=1, 1-adima esdeger) makul bir V'ye ulas, sonra kademeli derinlestir.
-        // Egitim maliyeti derinlikle hizla arttigi icin (derinlik 3, derinlik 2'den ~5
-        // kat yavas) cogunlukla ucuz derinlik 2'de kal, sadece son asamada derinlik 3.
+        // once depth 1, sonra 2, en son 3 (3 cok yavas)
         int searchDepth;
         if (frac < 0.25) searchDepth = 1;
         else if (frac < 0.70) searchDepth = 2;
@@ -446,7 +411,7 @@ void runTraining(long long episodes) {
                  << "   Hibrit(arama+V): " << (wrHybrid*100) << "%\n";
             cout << "  Minimax(d3)e karsi -> 1-adim: " << (wrMM3_1ply*100) << "%"
                  << "   Hibrit(arama+V): " << (wrMM3_hybrid*100) << "%\n";
-            saveWeights("weights.txt"); // ilerlemeyi kaybetmemek icin periyodik kaydet
+            saveWeights("weights.txt");
         }
     }
     saveWeights("weights.txt");
@@ -505,9 +470,7 @@ void runPlay() {
     cout << "======================================\n";
 }
 
-// Interaktif oyun: weights.txt'ten YUKLEMEDEN, o an hafizadaki (yeni egitilmis)
-// agirliklarla oynatir. Online derleyicilerde dosya kaliciligi olmayabilecegi
-// icin, "hemen ayni oturumda oyna" secenegi dosyaya hic bagli degildir.
+// dosyadan yuklemeden, hafizadaki agirliklarla oyna (online derleyici icin)
 void runPlayInMemory() {
     cout << "\nSimdi az once egittigin ajana karsi oynayabilirsin. Sen Oyuncu 1'sin.\n";
     vector<int> board(14, 4); board[0] = board[7] = 0;
@@ -555,7 +518,7 @@ void runPlayInMemory() {
 }
 
 int main() {
-    cout.setf(ios::unitbuf); // her yazmadan sonra flush et (online derleyicilerde de duzgun akmasi icin)
+    cout.setf(ios::unitbuf);
     cout << "======================================\n";
     cout << "   MANGALA - TD-Ogrenme Ajani\n";
     cout << "======================================\n";

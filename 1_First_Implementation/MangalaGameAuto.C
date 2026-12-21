@@ -82,9 +82,9 @@ public:
     int evaluateMove(int move) {
         int afterMoveScore = board[(move + board[move]) % 14];
         if (afterMoveScore == 1) {
-            return 1; // Favorable move
+            return 1; // good move
         }
-        return 0; // Neutral move
+        return 0;
     }
 
     int findBestMove() {

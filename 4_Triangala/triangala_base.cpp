@@ -1,4 +1,4 @@
-// Mangala (Mancala/Kalah) - 3 PLAYER BASE VERSION (test)
+// Mangala - 3 kisilik ilk deneme
 #include <iostream>
 #include <vector>
 #include <algorithm>
@@ -26,7 +26,7 @@ bool isOwnPit(int player, int idx) {
 }
 
 int pitOwner(int idx) {
-    // Yalnizca gercek bir kuyu (store degil) icin cagrilmali.
+    // store icin cagirma
     if (idx >= 1 && idx <= 6) return 1;
     if (idx >= 8 && idx <= 13) return 2;
     if (idx >= 15 && idx <= 20) return 3;
@@ -37,7 +37,7 @@ bool isStore(int idx) { return idx == 0 || idx == 7 || idx == 14; }
 
 int nextInRotation(int player) { return (player % 3) + 1; }
 
-// Bir kuyunun 18-kuyuluk cember uzerindeki "tam karsisi"ni bulur (9 kuyu ileride) ama duzenlenebilir
+// karsi kuyu: 18'lik cemberde 9 ileri
 int oppositePit(int idx) {
     int owner = pitOwner(idx);
     int localIdx = idx - pitStart(owner);           // 0-5
@@ -48,27 +48,25 @@ int oppositePit(int idx) {
     return pitStart(oppOwner) + oppLocal;
 }
 
-// ---------------------- KAPMA (capture) KURAL VARYANTLARI ----------------------
-// 1 = SABIT_KARSI   : 18-kuyuluk cemberde 9-ileri = karsi kuyu (mevcut/klasik-genisletme)
-// 2 = SIRADAKI      : sabit zincir (1'den 2'ye, 2'den 3'e, 3'den 1'e), aynalanmis pozisyon
-// 3 = HER_IKISI     : aynalanmis pozisyondan HER IKI rakipten birden kapma
-// 4 = TERCIHLI      : aynalanmis pozisyonda iki aday da varsa, oyuncu hangisini secer
-// 5 = KAPMA_YOK     : kontrol grubu - capture kurali tamamen kaldirilmis
+// kapma modlari
+// 1 = SABIT_KARSI : 9 ileri karsi kuyu
+// 2 = SIRADAKI    : 1->2->3->1, ayna pozisyon
+// 3 = HER_IKISI   : iki rakipten birden
+// 4 = TERCIHLI    : ikisi de varsa oyuncu secer
+// 5 = KAPMA_YOK
 
 int CAPTURE_MODE = 1;
 
-int targetPlayer(int player) { return (player % 3) + 1; } // 1->2, 2->3, 3->1 (SIRADAKI modu icin sabit zincir)
+int targetPlayer(int player) { return (player % 3) + 1; } // 1->2, 2->3, 3->1
 
-// sourcePlayer'in lastIndex'teki kuyusunun, targetPlayer'in sirasindaki AYNALANMIS
-// (7-i mantigi, 2 kisilik oyundaki ile ayni) karsilik gelen kuyusunu bulur.
+// target oyuncunun ayna kuyusu (2 kisilikteki 7-i gibi)
 int mirroredPitIn(int sourcePlayer, int lastIndex, int targetPlayer) {
     int localIdx0 = lastIndex - pitStart(sourcePlayer);      // 0-5
     int mirrored0 = 5 - localIdx0;                            // ayna
     return pitStart(targetPlayer) + mirrored0;
 }
 
-// Etkilesimli modda (interactive=true) TERCIHLI kapma icin kullaniciya sorar.
-// Etkilesimsiz modda (simulasyon) buyuk yigini tercih eden basit bir sezgi kullanir.
+// interactive ise TERCIHLI modda kullaniciya sor
 void performCapture(vector<int>& board, int player, int lastIndex, bool interactive) {
     int ownSt = ownStoreIdx(player);
 
@@ -83,7 +81,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
         return;
     }
 
-    if (CAPTURE_MODE == 2) { // SIRADAKI (sabit zincir)
+    if (CAPTURE_MODE == 2) { // SIRADAKI
         int tgt = targetPlayer(player);
         int opp = mirroredPitIn(player, lastIndex, tgt);
         if (board[opp] > 0) {
@@ -93,7 +91,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
         return;
     }
 
-    // Diger iki oyuncunun aynalanmis kuyulari (HER_IKISI ve TERCIHLI icin ortak)
+    // diger iki oyuncunun ayna kuyulari
     int others[2]; int oi = 0;
     for (int p = 1; p <= 3; ++p) if (p != player) others[oi++] = p;
     int oppA = mirroredPitIn(player, lastIndex, others[0]);
@@ -109,12 +107,11 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
 
     if (CAPTURE_MODE == 4) { // TERCIHLI
         bool hasA = board[oppA] > 0, hasB = board[oppB] > 0;
-        if (!hasA && !hasB) return; // kapacak bir sey yok
+        if (!hasA && !hasB) return;
         int chosen = -1;
         if (hasA && !hasB) chosen = oppA;
         else if (hasB && !hasA) chosen = oppB;
         else {
-            // iki aday da mevcut - secim gerekiyor
             if (interactive) {
                 cout << "Iki secenek var: (A) Oyuncu " << others[0] << "'dan " << board[oppA] << " tas"
                      << "  (B) Oyuncu " << others[1] << "'den " << board[oppB] << " tas\n";
@@ -122,7 +119,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
                 char c; cin >> c;
                 chosen = (c == 'a' || c == 'A') ? oppA : oppB;
             } else {
-                chosen = (board[oppA] >= board[oppB]) ? oppA : oppB; // simulasyon: buyuk yigini sec
+                chosen = (board[oppA] >= board[oppB]) ? oppA : oppB; // sim: buyuk olani al
             }
         }
         board[ownSt] += board[chosen] + board[lastIndex];
@@ -131,10 +128,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
     }
 }
 
-// Bir oyuncunun tum kuyulari bos mu? (dinamik olarak hesaplaniyor - ayri bir
-// "elenmis" bayragina gerek yok, cunku bir oyuncu bir kez 0'a dustugunde
-// sowing sirasinda atlanacagi icin bir daha asla tas alamiyor, yani bu kontrol
-// kalici bir "eleme" ile ayni sonucu veriyor.)
+// ayri elendi flag'ine gerek yok, bos olan zaten atlaniyor
 bool isPlayerOut(const vector<int>& board, int player) {
     int s = pitStart(player);
     for (int i = s; i <= s + 5; ++i) if (board[i] > 0) return false;
@@ -158,8 +152,8 @@ MoveResult applyMove(vector<int>& board, int player, int index, bool interactive
 
     while (stones > 0) {
         idx = (idx + 1) % NUM_POS;
-        if (isStore(idx) && idx != ownSt) continue;            // baskasinin hazinesi - atla
-        if (!isStore(idx) && isPlayerOut(board, pitOwner(idx))) continue; // elenmis oyuncunun kuyusu - atla
+        if (isStore(idx) && idx != ownSt) continue;            // rakip hazine
+        if (!isStore(idx) && isPlayerOut(board, pitOwner(idx))) continue; // elenen
         board[idx]++;
         stones--;
         lastIndex = idx;

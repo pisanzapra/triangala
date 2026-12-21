@@ -2,11 +2,11 @@
 
 This repository contains a C++ Reinforcement Learning agent built to scale Mangala (a traditional Turkish mancala game) from a 2-player game to a 3 or 4-player format.
 
-Standard 2-player rules break down completely when you add a third person to the board. The ultimate goal of this project is to use a self-playing RL agent to test different mechanics and figure out a balanced, playable rule set for 3+ players.
+Normal 2-player rules don't really work once you add a third person. The goal is to use a self-playing RL agent to test different mechanics and figure out a balanced, playable rule set for 3+ players.
 
 ## The State Space Explosion Issue
 
-I initially tried using standard tabular Q-Learning, but it failed almost immediately due to the sheer size of the game's state space.
+I initially tried using standard tabular Q-Learning, but it failed pretty quickly because the state space is huge.
 
 The theoretical distribution of 48 stones across 14 slots (12 pits and 2 stores) results in approximately **2.7 trillion** possible board states. Even if we filter out the physically impossible configurations based on the game's rules, the *reachable* state space is still massive [roughly **889 billion** (comparable to similar solved mancala games like Owari/Awale)].
 
@@ -23,7 +23,7 @@ Since memorizing the board is impossible, I switched the model to Linear Functio
 * Active "empty pit threats" against its own pits
 * Active "empty pit threats" against the opponent's pits
 
-During self-play, the agent updates the **weights** of these features. This gives it a sort of intuition—it learns that leaving an empty pit opposite a loaded one is a bad idea, even if it has never seen that specific board combination before.
+During self-play, the agent updates the **weights** of these features. So it can learn that leaving an empty pit opposite a loaded one is a bad idea, even if it has never seen that specific board combination before.
 
 ## Project Structure & Current State
 
@@ -62,32 +62,31 @@ During self-play, the agent updates the **weights** of these features. This give
   * **`triangala_final.cpp`**: Final version. Fully optimized 3+ Player Mangala (Triangala as I call) engine.
 </details>
 
-## 📊 Statistical Analysis & Rule Validation
+## Some results
 
-Using the `triangala_benchmark.cpp` headless engine, thousands of games were simulated to mathematically prove the optimal rules for a 3-player board:
+I simulated a few thousand games with `triangala_benchmark.cpp` to compare the 3-player rules:
 
 1. **Fairness & First-Mover Advantage:**
-   * *Classic "Opposite Pit" Rule:* Heavily biased. Player 1 wins ~35.1% of random games ($p < 0.001$ via Chi-Square).
-   * *The New "Even-Number (Çiftleme)" Rule:* Perfectly balanced. Random play yields a perfectly even 33.3% win distribution ($p = 0.287$). However, under AI control, Player 3 gains a dynamic late-turn tactical advantage, proving that intelligence exploits symmetrical rules differently than randomness.
+   * *Classic "Opposite Pit" Rule:* Biased. Player 1 wins ~35.1% of random games ($p < 0.001$ via Chi-Square).
+   * *The New "Even-Number (Çiftleme)" Rule:* Balanced. Random play gives ~33.3% each ($p = 0.287$). However, under AI control, Player 3 gains a dynamic late-turn tactical advantage, so the AI uses the rule differently than random play does.
 2. **Elimination Bias:** 
-   * Under standard "Permanent Elimination", the first player to empty their pits is mathematically doomed, finishing in last place 57.03% of the time with an average rank of 2.45/3.0. Triangala introduces the **"Alive Pit (Canlı Kuyu)"** mechanic, fixing this bias and extending tactical gameplay by ~32 moves without causing infinite stalemates.
+   * Under standard "Permanent Elimination", the first player to empty their pits usually loses, finishing in last place 57.03% of the time with an average rank of 2.45/3.0. With the **"Alive Pit (Canlı Kuyu)"** rule this gets a lot better, games just get ~32 moves longer.
 3. **AI Depth vs. Seat Advantage:**
    * Branching factor costs scale exponentially: Depth 4 (~0.05 ms) -> Depth 6 (~0.74 ms) -> Depth 8 (~11.54 ms).
-   * Depth 8 dominates shallower agents with a 46.11% win rate, though analysis reveals this is a compound result of pure intelligence (~6%) and the natural geometric advantage of the 3rd seat (~40%). 
+   * Depth 8 dominates shallower agents with a 46.11% win rate, but most of that is the 3rd seat advantage (~40%), the depth itself adds ~6%.
 
-## 🚀 Build and Run
+## Build
 
-The project uses **CMake** to support seamless cross-platform compilation (Windows, Linux, macOS) and CI/CD via GitHub Actions. Written in plain C++17 with no external dependencies.
+Plain C++17, no dependencies. There's a CMake file and a GitHub Actions build.
 
-### Option A: Using CMake (Recommended)
+### CMake
 ```bash
-# 1. Create a build directory and configure the project
 mkdir build && cd build
 cmake ..
-
-# 2. Compile all executables simultaneously
 make
+```
 
-To compile:
+### Or directly
 ```bash
 g++ -std=c++17 -O2 -o Triangala_Engine 4_Triangala/triangala_final.cpp
+```

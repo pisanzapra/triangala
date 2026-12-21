@@ -1,28 +1,9 @@
-// Mangala - Ozellik Tabanli TD-Ogrenme Ajani (SON SURUM)
-// -----------------------------------------------------------------
-// KULLANIM:
+// Mangala - TD ogrenme ajani (ozellik tabanli)
 //   g++ -std=c++17 -O2 -o mangala_td mangala_td.cpp
-//
-//   ./mangala_td train 300000     -> 300.000 self-play oyunuyla egitir,
-//                                     weights.txt varsa YUKLEYIP devam eder,
-//                                     sonunda tekrar weights.txt'e kaydeder.
-//   ./mangala_td play             -> weights.txt'i yukler, sana karsi oynar.
-//
-// NASIL CALISIYOR (ozet):
-//   - Board, "sirasi gelen oyuncunun bakis acisiyla" 12 sayilik bir durum
-//     olarak goruluyor (once ham tabloyu denedik, durum uzayi cok buyuk
-//     oldugu icin ogrenemedi - bkz. asagidaki not). Bu durumdan 17 sayilik
-//     bir "ozellik vektoru" (phi) cikariyoruz.
-//   - V(durum) = w . phi(durum)  (dogrusal deger fonksiyonu)
-//   - Her hamlede: olasi her secenegi 1 adim simule edip hangisinin en
-//     iyi V sonucunu verdigine bakarak hamle seciliyor (kucuk ihtimalle
-//     rastgele = kesif).
-//   - TD guncellemesi: w += alpha * (hedef - V(durum)) * phi(durum)
-//     hedef = bu hamledeki anlik odul + (sira hala bendeyse) gamma*V(sonraki)
-//                                       (sira rakipteyse) - gamma*V(sonraki)
-//     (Sıra rakibe geçtiğinde eksi işaret kullanılır çünkü rakibin en iyi
-//      hamlesi bizim için en kötüsüdür - sıfır toplamlı oyun, negamax mantığı.)
-// -----------------------------------------------------------------
+//   ./mangala_td train 300000   -> egit (weights.txt varsa ondan devam)
+//   ./mangala_td play           -> weights.txt ile oyna
+// V(s) = w . phi(s),  w += alpha * (hedef - V(s)) * phi(s)
+// sira rakibe gecerse sonraki V eksi isaretle giriyor (negamax)
 
 #include <iostream>
 #include <vector>
@@ -36,7 +17,7 @@
 
 using namespace std;
 
-// ---------------------- Oyun kurallari ----------------------
+// --- kurallar ---
 
 int ownStoreIdx(int player) { return player == 1 ? 7 : 0; }
 int oppStoreIdx(int player) { return player == 1 ? 0 : 7; }
@@ -93,7 +74,7 @@ void printBoard(const vector<int>& board) {
     cout << "\n\n";
 }
 
-// --- Referans rakip (test/egitim degerlendirmesi icin): onceki minimax ---
+// eski minimax, test rakibi olarak
 int evaluateMM(const vector<int>& board, int aiPlayer) {
     int other = otherPlayer(aiPlayer);
     return board[ownStoreIdx(aiPlayer)] - board[ownStoreIdx(other)];
@@ -129,7 +110,7 @@ int chooseMinimaxMove(const vector<int>& board, int aiPlayer, int depth) {
     return bestMove;
 }
 
-// ---------------------------- OGRENILEN DEGER FONKSIYONU ----------------------------
+// --- deger fonksiyonu ---
 
 const int NUM_FEATURES = 17;
 
@@ -295,7 +276,7 @@ void saveWeights(const string& path) {
     for (double w : weights) out << w << " ";
 }
 
-// ---------------------------- MODLAR ----------------------------
+// --- modlar ---
 
 void runTraining(long long episodes) {
     bool loaded = loadWeights("weights.txt");
@@ -320,7 +301,7 @@ void runTraining(long long episodes) {
                  << " | Rastgele: " << (wrRandom*100) << "%"
                  << " | Minimax(d3): " << (wrMM3*100) << "%"
                  << " | sure: " << sec << "s\n";
-            saveWeights("weights.txt"); // ilerlemeyi kaybetmemek icin periyodik kaydet
+            saveWeights("weights.txt");
         }
     }
     saveWeights("weights.txt");
@@ -379,9 +360,7 @@ void runPlay() {
     cout << "======================================\n";
 }
 
-// Interaktif oyun: weights.txt'ten YUKLEMEDEN, o an hafizadaki (yeni egitilmis)
-// agirliklarla oynatir. Online derleyicilerde dosya kaliciligi olmayabilecegi
-// icin, "hemen ayni oturumda oyna" secenegi dosyaya hic bagli degildir.
+// dosyadan yuklemeden, hafizadaki agirliklarla oyna (online derleyici icin)
 void runPlayInMemory() {
     cout << "\nSimdi az once egittigin ajana karsi oynayabilirsin. Sen Oyuncu 1'sin.\n";
     vector<int> board(14, 4); board[0] = board[7] = 0;
@@ -429,7 +408,7 @@ void runPlayInMemory() {
 }
 
 int main() {
-    cout.setf(ios::unitbuf); // her yazmadan sonra flush et (online derleyicilerde de duzgun akmasi icin)
+    cout.setf(ios::unitbuf);
     cout << "======================================\n";
     cout << "   MANGALA - TD-Ogrenme Ajani\n";
     cout << "======================================\n";
