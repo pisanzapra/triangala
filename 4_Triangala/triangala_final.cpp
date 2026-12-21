@@ -9,9 +9,8 @@
 #include <vector>
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <random>
-#include <cmath>
+#include <climits>
 
 using namespace std;
 
@@ -133,11 +132,12 @@ void printBoard(const vector<int>& board) {
 }
 
 // --- AI (max^n) ---
+// her oyuncu icin (hazinem - en ondeki rakip), sirasi gelen kendininkini max yapar
 
-using ValueVec = array<double, 4>; 
+typedef array<int, 4> Scores;
 
-ValueVec evaluateLeaf(const vector<int>& board) {
-    ValueVec v{};
+Scores evaluate(const vector<int>& board) {
+    Scores v{};
     for (int p = 1; p <= 3; ++p) {
         int mine = board[ownStoreIdx(p)];
         int maxOther = 0;
@@ -149,71 +149,40 @@ ValueVec evaluateLeaf(const vector<int>& board) {
     return v;
 }
 
-ValueVec evaluateTerminal(const vector<int>& board) {
-    return evaluateLeaf(board);
-}
+Scores maxN(vector<int> board, int player, int depth) {
+    if (depth == 0 || totalPitStones(board) == 0) return evaluate(board);
 
-using Clock = std::chrono::steady_clock;
-
-ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point& deadline) {
-    if (totalPitStones(board) == 0) return evaluateTerminal(board);
-    if (depth == 0 || Clock::now() >= deadline) return evaluateLeaf(board);
-
-    vector<int> moves = getValidMoves(board, player);
-    if (moves.empty()) return evaluateLeaf(board);
-
-    ValueVec best{};
-    double bestOwn = -1e18;
-    for (int m : moves) {
+    Scores best{};
+    int bestOwn = INT_MIN;
+    for (int m : getValidMoves(board, player)) {
         vector<int> nb = board;
         MoveResult res = applyMove(nb, player, m);
-        ValueVec childVal = res.gameOver ? evaluateTerminal(nb) : maxN(nb, res.nextPlayer, depth - 1, deadline);
-        
-        if (childVal[player] > bestOwn) { 
-            bestOwn = childVal[player]; 
-            best = childVal; 
+        Scores v = res.gameOver ? evaluate(nb) : maxN(nb, res.nextPlayer, depth - 1);
+        if (v[player] > bestOwn) {
+            bestOwn = v[player];
+            best = v;
         }
-        if (Clock::now() >= deadline) break; 
     }
     return best;
 }
 
-int chooseMaxNMove(const vector<int>& board, int player, int maxDepth, int timeBudgetMs = 2000) {
-    vector<int> moves = getValidMoves(board, player);
-    if (moves.empty()) return -1;
+mt19937 rng(random_device{}());
 
-    static std::mt19937 rng(std::random_device{}());
-    const double EPS = 1e-9;
-
-    int bestMove = moves.front();
-    Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeBudgetMs);
-
-    // iteratif derinlestirme
-    for (int d = 1; d <= maxDepth; ++d) {
-        double bestOwn = -1e18;
-        vector<int> bestMovesThisDepth; // esitler
-        bool ranOutOfTime = false;
-
-        for (int m : moves) {
-            if (Clock::now() >= deadline) { ranOutOfTime = true; break; }
-            vector<int> nb = board;
-            MoveResult res = applyMove(nb, player, m);
-            ValueVec childVal = res.gameOver ? evaluateTerminal(nb) : maxN(nb, res.nextPlayer, d - 1, deadline);
-
-            if (childVal[player] > bestOwn + EPS) {
-                bestOwn = childVal[player];
-                bestMovesThisDepth.clear();
-                bestMovesThisDepth.push_back(m);
-            } else if (std::fabs(childVal[player] - bestOwn) <= EPS) {
-                bestMovesThisDepth.push_back(m);
-            }
+int chooseMove(const vector<int>& board, int player, int depth) {
+    vector<int> best;
+    int bestOwn = INT_MIN;
+    for (int m : getValidMoves(board, player)) {
+        vector<int> nb = board;
+        MoveResult res = applyMove(nb, player, m);
+        Scores v = res.gameOver ? evaluate(nb) : maxN(nb, res.nextPlayer, depth - 1);
+        if (v[player] > bestOwn) {
+            bestOwn = v[player];
+            best.clear();
         }
-        if (ranOutOfTime) break;
-        // esitlerden rastgele sec
-        std::uniform_int_distribution<size_t> dist(0, bestMovesThisDepth.size() - 1);
-        bestMove = bestMovesThisDepth[dist(rng)];
+        if (v[player] == bestOwn) best.push_back(m);
     }
-    return bestMove;
+    // esitlerden rastgele
+    return best[rng() % best.size()];
 }
 
 int main() {
@@ -250,8 +219,6 @@ int main() {
     int player = 1;
     bool gameOver = false;
     int moveCount = 0;
-    // oyun sonsuza gitmesin diye limit (simde 160'i hic gecmedi)
-    const int MAX_MOVES = 1000;
 
     while (!gameOver) {
         cout << "--------------------------------------\n";
@@ -261,8 +228,7 @@ int main() {
         int move;
         if (isAI[player]) {
             cout << "AI dusunuyor...\n";
-            move = chooseMaxNMove(board, player, aiDepth[player], 2000);
-            if (move == -1) break;
+            move = chooseMove(board, player, aiDepth[player]);
             cout << "AI (Oyuncu " << player << ") " << move << " numarali kuyuyu oynadi.\n";
         } else {
             int lo = pitStart(player), hi = lo + 5;
@@ -285,9 +251,9 @@ int main() {
         gameOver = res.gameOver;
         moveCount++;
 
-        if (!gameOver && moveCount >= MAX_MOVES) {
-            cout << "\n[Guvenlik siniri] Oyun " << MAX_MOVES
-                 << " hamleyi asti; kalan taslar sahiplerine dagitilip oyun sonlandiriliyor.\n";
+        // sonsuza gitmesin (simde 160'i hic gecmedi)
+        if (!gameOver && moveCount >= 1000) {
+            cout << "\nOyun cok uzadi, bitiriliyor.\n";
             for (int p = 1; p <= 3; ++p) {
                 int s = pitStart(p);
                 for (int i = s; i <= s + 5; ++i) { board[ownStoreIdx(p)] += board[i]; board[i] = 0; }

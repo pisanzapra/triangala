@@ -1,7 +1,6 @@
 // Mangala - TD ogrenme ajani (ozellik tabanli)
 //   g++ -std=c++17 -O2 -o mangala_td mangala_td.cpp
-//   ./mangala_td train 300000   -> egit (weights.txt varsa ondan devam)
-//   ./mangala_td play           -> weights.txt ile oyna
+//   menuden 1) egit, 2) oyna, 3) egit+oyna (agirliklar weights.txt)
 // V(s) = w . phi(s),  w += alpha * (hedef - V(s)) * phi(s)
 // sira rakibe gecerse sonraki V eksi isaretle giriyor (negamax)
 
@@ -25,6 +24,18 @@ bool isOwnPit(int player, int idx) { return player == 1 ? (idx >= 1 && idx <= 6)
 int oppositePit(int idx) { return 14 - idx; }
 int otherPlayer(int player) { return player == 1 ? 2 : 1; }
 
+bool sideEmpty(const vector<int>& b) {
+    bool e1 = true, e2 = true;
+    for (int i = 1; i <= 6; ++i) if (b[i] > 0) e1 = false;
+    for (int i = 8; i <= 13; ++i) if (b[i] > 0) e2 = false;
+    return e1 || e2;
+}
+
+void collect(vector<int>& b) {
+    for (int i = 1; i <= 6; ++i) { b[7] += b[i]; b[i] = 0; }
+    for (int i = 8; i <= 13; ++i) { b[0] += b[i]; b[i] = 0; }
+}
+
 struct MoveResult { int nextPlayer; bool gameOver; };
 
 MoveResult applyMove(vector<int>& board, int player, int index) {
@@ -47,14 +58,8 @@ MoveResult applyMove(vector<int>& board, int player, int index) {
             board[opp] = 0; board[lastIndex] = 0;
         }
     }
-    bool p1Empty = true; for (int i=1;i<=6;++i) if (board[i]>0){p1Empty=false;break;}
-    bool p2Empty = true; for (int i=8;i<=13;++i) if (board[i]>0){p2Empty=false;break;}
-    bool over = false;
-    if (p1Empty || p2Empty) {
-        for (int i=1;i<=6;++i){board[7]+=board[i];board[i]=0;}
-        for (int i=8;i<=13;++i){board[0]+=board[i];board[i]=0;}
-        over = true;
-    }
+    bool over = sideEmpty(board);
+    if (over) collect(board);
     int nextPlayer = (extraTurn && !over) ? player : otherPlayer(player);
     return {nextPlayer, over};
 }
@@ -81,9 +86,7 @@ int evaluateMM(const vector<int>& board, int aiPlayer) {
 }
 int minimax(vector<int> board, int player, int depth, int alpha, int beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
-    bool p1Empty = true; for (int i=1;i<=6;++i) if (board[i]>0){p1Empty=false;break;}
-    bool p2Empty = true; for (int i=8;i<=13;++i) if (board[i]>0){p2Empty=false;break;}
-    if (depth == 0 || moves.empty() || p1Empty || p2Empty) return evaluateMM(board, aiPlayer);
+    if (depth == 0 || moves.empty() || sideEmpty(board)) return evaluateMM(board, aiPlayer);
     bool maximizing = (player == aiPlayer);
     int best = maximizing ? INT_MIN : INT_MAX;
     for (int m : moves) {
@@ -182,9 +185,7 @@ double evaluateHybrid(const vector<int>& board, int leafPlayer, int aiPlayer) {
 
 double minimaxHybrid(vector<int> board, int player, int depth, double alpha, double beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
-    bool p1Empty = true; for (int i=1;i<=6;++i) if (board[i]>0){p1Empty=false;break;}
-    bool p2Empty = true; for (int i=8;i<=13;++i) if (board[i]>0){p2Empty=false;break;}
-    if (moves.empty() || p1Empty || p2Empty) return evaluateMM(board, aiPlayer);
+    if (moves.empty() || sideEmpty(board)) return evaluateMM(board, aiPlayer);
     if (depth == 0) return evaluateHybrid(board, player, aiPlayer); // yaprak -> V
 
     bool maximizing = (player == aiPlayer);
@@ -221,6 +222,13 @@ double ALPHA = 0.001;
 double GAMMA = 0.98;
 mt19937 rng(chrono::steady_clock::now().time_since_epoch().count());
 
+double targetAfter(const vector<int>& b, int player, int myBefore, int oppBefore, const MoveResult& res) {
+    double reward = (b[ownStoreIdx(player)] - myBefore) - (b[ownStoreIdx(otherPlayer(player))] - oppBefore);
+    if (res.gameOver) return reward;
+    double vNext = V(extractFeatures(canonicalPits(b, res.nextPlayer)));
+    return res.nextPlayer == player ? reward + GAMMA*vNext : reward - GAMMA*vNext;
+}
+
 struct MoveChoice { int index; array<double, NUM_FEATURES> phiState; double target; };
 
 MoveChoice pickMove(const vector<int>& board, int player, double epsilon, bool training) {
@@ -234,14 +242,7 @@ MoveChoice pickMove(const vector<int>& board, int player, double epsilon, bool t
         vector<int> nb = board;
         int myBefore = nb[ownStoreIdx(player)], oppBefore = nb[ownStoreIdx(otherPlayer(player))];
         MoveResult res = applyMove(nb, player, chosen);
-        double reward = (nb[ownStoreIdx(player)]-myBefore) - (nb[ownStoreIdx(otherPlayer(player))]-oppBefore);
-        double target;
-        if (res.gameOver) target = reward;
-        else {
-            array<double,NUM_FEATURES> phiNext = extractFeatures(canonicalPits(nb, res.nextPlayer));
-            double vNext = V(phiNext);
-            target = (res.nextPlayer == player) ? reward + GAMMA*vNext : reward - GAMMA*vNext;
-        }
+        double target = targetAfter(nb, player, myBefore, oppBefore, res);
         return {chosen, phiState, target};
     }
 
@@ -251,14 +252,7 @@ MoveChoice pickMove(const vector<int>& board, int player, double epsilon, bool t
         vector<int> nb = board;
         int myBefore = nb[ownStoreIdx(player)], oppBefore = nb[ownStoreIdx(otherPlayer(player))];
         MoveResult res = applyMove(nb, player, m);
-        double reward = (nb[ownStoreIdx(player)]-myBefore) - (nb[ownStoreIdx(otherPlayer(player))]-oppBefore);
-        double target;
-        if (res.gameOver) target = reward;
-        else {
-            array<double,NUM_FEATURES> phiNext = extractFeatures(canonicalPits(nb, res.nextPlayer));
-            double vNext = V(phiNext);
-            target = (res.nextPlayer == player) ? reward + GAMMA*vNext : reward - GAMMA*vNext;
-        }
+        double target = targetAfter(nb, player, myBefore, oppBefore, res);
         if (target > bestVal) { bestVal = target; bestMove = m; bestTarget = target; }
     }
     return {bestMove, phiState, bestTarget};
@@ -292,15 +286,7 @@ int playTrainingEpisode(double epsilon, int searchDepth) {
 
         int myBefore = board[ownStoreIdx(player)], oppBefore = board[ownStoreIdx(otherPlayer(player))];
         MoveResult res = applyMove(board, player, index);
-        double reward = (board[ownStoreIdx(player)]-myBefore) - (board[ownStoreIdx(otherPlayer(player))]-oppBefore);
-
-        double target;
-        if (res.gameOver) target = reward;
-        else {
-            array<double,NUM_FEATURES> phiNext = extractFeatures(canonicalPits(board, res.nextPlayer));
-            double vNext = V(phiNext);
-            target = (res.nextPlayer == player) ? reward + GAMMA*vNext : reward - GAMMA*vNext;
-        }
+        double target = targetAfter(board, player, myBefore, oppBefore, res);
 
         double err = target - V(phiState);
         for (int i = 0; i < NUM_FEATURES; ++i) weights[i] += ALPHA * err * phiState[i];
@@ -320,20 +306,15 @@ int playEvalGame(int agentPlayer, int opponentType, int opponentDepth, int rando
     int player = 1;
     for (int i = 0; i < randomOpeningPlies; ++i) {
         vector<int> moves = getValidMoves(board, player);
-        bool p1E=true; for(int k=1;k<=6;++k) if(board[k]>0){p1E=false;break;}
-        bool p2E=true; for(int k=8;k<=13;++k) if(board[k]>0){p2E=false;break;}
-        if (moves.empty() || p1E || p2E) break;
+        if (moves.empty() || sideEmpty(board)) break;
         uniform_int_distribution<int> d(0,(int)moves.size()-1);
         MoveResult res = applyMove(board, player, moves[d(rng)]);
         player = res.nextPlayer;
     }
     while (true) {
         vector<int> moves = getValidMoves(board, player);
-        bool p1Empty=true; for(int i=1;i<=6;++i) if(board[i]>0){p1Empty=false;break;}
-        bool p2Empty=true; for(int i=8;i<=13;++i) if(board[i]>0){p2Empty=false;break;}
-        if (moves.empty() || p1Empty || p2Empty) {
-            for (int i=1;i<=6;++i){board[7]+=board[i];board[i]=0;}
-            for (int i=8;i<=13;++i){board[0]+=board[i];board[i]=0;}
+        if (moves.empty() || sideEmpty(board)) {
+            collect(board);
             break;
         }
         int index;
@@ -416,105 +397,63 @@ void runTraining(long long episodes) {
     }
     saveWeights("weights.txt");
     cout << "\nEgitim bitti. Agirliklar weights.txt dosyasina kaydedildi.\n";
-    cout << "Programi tekrar calistirip 2) secersen (weights.txt kaliciysa) veya\n";
-    cout << "3) ile ayni oturumda devam edebilirsin.\n";
+}
+
+void playVsAgent() {
+    vector<int> board(14, 4); board[0] = board[7] = 0;
+    int player = 1;
+    int aiPlayer = 2;
+
+    while (true) {
+        if (sideEmpty(board)) {
+            collect(board);
+            break;
+        }
+        cout << "--------------------------------------\n";
+        cout << "Oyuncu " << player << "'in sirasi.\n";
+        printBoard(board);
+
+        int index;
+        if (player == aiPlayer) {
+            cout << "Ajan dusunuyor...\n";
+            index = chooseHybridMove(board, player, PLAY_SEARCH_DEPTH);
+            cout << "Ajan " << index << " numarali kuyuyu oynadi.\n";
+        } else {
+            int lo = player==1?1:8, hi = player==1?6:13;
+            cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
+            cin >> index;
+            if (cin.fail()) { cin.clear(); cin.ignore(10000,'\n'); cout << "Gecersiz giris!\n"; continue; }
+            vector<int> valid = getValidMoves(board, player);
+            if (find(valid.begin(), valid.end(), index) == valid.end()) {
+                cout << "Gecersiz hamle!\n"; continue;
+            }
+        }
+        MoveResult res = applyMove(board, player, index);
+        player = res.nextPlayer;
+        if (res.gameOver) break;
+    }
+
+    printBoard(board);
+    cout << "======================================\n";
+    if (board[7] > board[0]) cout << "Sen kazandin! (" << board[7] << " - " << board[0] << ")\n";
+    else if (board[0] > board[7]) cout << "Ajan kazandi. (" << board[0] << " - " << board[7] << ")\n";
+    else cout << "Berabere!\n";
+    cout << "======================================\n";
 }
 
 void runPlay() {
     if (!loadWeights("weights.txt")) {
-        cout << "weights.txt bulunamadi! Once egitmen lazim: ./mangala_td train 300000\n";
+        cout << "weights.txt bulunamadi! Once 1 ile egit\n";
         return;
     }
     cout << "Egitilmis ajana karsi oynuyorsun. Sen Oyuncu 1'sin.\n";
-    vector<int> board(14, 4); board[0] = board[7] = 0;
-    int player = 1;
-    int aiPlayer = 2;
-
-    while (true) {
-        bool p1Empty=true; for(int i=1;i<=6;++i) if(board[i]>0){p1Empty=false;break;}
-        bool p2Empty=true; for(int i=8;i<=13;++i) if(board[i]>0){p2Empty=false;break;}
-        if (p1Empty || p2Empty) {
-            for (int i=1;i<=6;++i){board[7]+=board[i];board[i]=0;}
-            for (int i=8;i<=13;++i){board[0]+=board[i];board[i]=0;}
-            break;
-        }
-        cout << "--------------------------------------\n";
-        cout << "Oyuncu " << player << "'in sirasi.\n";
-        printBoard(board);
-
-        int index;
-        if (player == aiPlayer) {
-            cout << "Ajan dusunuyor...\n";
-            index = chooseHybridMove(board, player, PLAY_SEARCH_DEPTH);
-            cout << "Ajan " << index << " numarali kuyuyu oynadi.\n";
-        } else {
-            int lo = player==1?1:8, hi = player==1?6:13;
-            cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
-            cin >> index;
-            if (cin.fail()) { cin.clear(); cin.ignore(10000,'\n'); cout << "Gecersiz giris!\n"; continue; }
-            vector<int> valid = getValidMoves(board, player);
-            if (find(valid.begin(), valid.end(), index) == valid.end()) {
-                cout << "Gecersiz hamle!\n"; continue;
-            }
-        }
-        MoveResult res = applyMove(board, player, index);
-        player = res.nextPlayer;
-        if (res.gameOver) break;
-    }
-
-    printBoard(board);
-    cout << "======================================\n";
-    if (board[7] > board[0]) cout << "Sen kazandin! (" << board[7] << " - " << board[0] << ")\n";
-    else if (board[0] > board[7]) cout << "Ajan kazandi. (" << board[0] << " - " << board[7] << ")\n";
-    else cout << "Berabere!\n";
-    cout << "======================================\n";
+    playVsAgent();
 }
 
-// dosyadan yuklemeden, hafizadaki agirliklarla oyna (online derleyici icin)
+// dosya yazilamiyorsa (online derleyici) bununla oyna
 void runPlayInMemory() {
     cout << "\nSimdi az once egittigin ajana karsi oynayabilirsin. Sen Oyuncu 1'sin.\n";
-    vector<int> board(14, 4); board[0] = board[7] = 0;
-    int player = 1;
-    int aiPlayer = 2;
-
-    while (true) {
-        bool p1Empty=true; for(int i=1;i<=6;++i) if(board[i]>0){p1Empty=false;break;}
-        bool p2Empty=true; for(int i=8;i<=13;++i) if(board[i]>0){p2Empty=false;break;}
-        if (p1Empty || p2Empty) {
-            for (int i=1;i<=6;++i){board[7]+=board[i];board[i]=0;}
-            for (int i=8;i<=13;++i){board[0]+=board[i];board[i]=0;}
-            break;
-        }
-        cout << "--------------------------------------\n";
-        cout << "Oyuncu " << player << "'in sirasi.\n";
-        printBoard(board);
-
-        int index;
-        if (player == aiPlayer) {
-            cout << "Ajan dusunuyor...\n";
-            index = chooseHybridMove(board, player, PLAY_SEARCH_DEPTH);
-            cout << "Ajan " << index << " numarali kuyuyu oynadi.\n";
-        } else {
-            int lo = player==1?1:8, hi = player==1?6:13;
-            cout << "Oynamak istediginiz kuyuyu seciniz (" << lo << "-" << hi << "): ";
-            cin >> index;
-            if (cin.fail()) { cin.clear(); cin.ignore(10000,'\n'); cout << "Gecersiz giris!\n"; continue; }
-            vector<int> valid = getValidMoves(board, player);
-            if (find(valid.begin(), valid.end(), index) == valid.end()) {
-                cout << "Gecersiz hamle!\n"; continue;
-            }
-        }
-        MoveResult res = applyMove(board, player, index);
-        player = res.nextPlayer;
-        if (res.gameOver) break;
-    }
-
-    printBoard(board);
-    cout << "======================================\n";
-    if (board[7] > board[0]) cout << "Sen kazandin! (" << board[7] << " - " << board[0] << ")\n";
-    else if (board[0] > board[7]) cout << "Ajan kazandi. (" << board[0] << " - " << board[7] << ")\n";
-    else cout << "Berabere!\n";
-    cout << "======================================\n";
+    playVsAgent();
 }
 
 int main() {
@@ -522,11 +461,9 @@ int main() {
     cout << "======================================\n";
     cout << "   MANGALA - TD-Ogrenme Ajani\n";
     cout << "======================================\n";
-    cout << "Not: Komut satiri argumani GEREKMEZ - her sey asagidaki\n";
-    cout << "menuden yonetiliyor (online derleyicilerde de calisir).\n\n";
-    cout << "1) Egit (weights.txt varsa yukleyip devam eder, sonunda kaydeder)\n";
-    cout << "2) Kayitli agirliklarla oyna (weights.txt GEREKIR)\n";
-    cout << "3) Egit VE hemen ayni oturumda oyna (dosya kaliciligi gerekmez - online derleyiciler icin ONERILEN)\n";
+    cout << "1) Egit\n";
+    cout << "2) Oyna (weights.txt ile)\n";
+    cout << "3) Egit ve oyna\n";
     cout << "Seciminiz: ";
 
     int choice;
@@ -539,8 +476,7 @@ int main() {
     }
 
     cout << "Kac bolum (episode) egitilsin?\n";
-    cout << "(Hizli test icin 20000-50000 yeterli. Guclu bir ajan icin 300000+ onerilir,\n";
-    cout << " ama optimizasyonsuz/online derleyicilerde bu suresi uzun surebilir.)\n";
+    cout << "(test icin 20000 yeter, iyi sonuc icin 300000+)\n";
     cout << "Sayi giriniz: ";
     long long episodes;
     cin >> episodes;

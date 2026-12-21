@@ -19,6 +19,13 @@ bool isOwnPit(int player, int idx) {
 
 int oppositePit(int idx) { return 14 - idx; }
 
+bool sideEmpty(const vector<int>& b) {
+    bool e1 = true, e2 = true;
+    for (int i = 1; i <= 6; ++i) if (b[i] > 0) e1 = false;
+    for (int i = 8; i <= 13; ++i) if (b[i] > 0) e2 = false;
+    return e1 || e2;
+}
+
 struct MoveResult {
     int nextPlayer;
     bool gameOver;
@@ -53,13 +60,8 @@ MoveResult applyMove(vector<int>& board, int player, int index) {
         }
     }
 
-    bool p1Empty = true;
-    for (int i = 1; i <= 6; ++i) if (board[i] > 0) { p1Empty = false; break; }
-    bool p2Empty = true;
-    for (int i = 8; i <= 13; ++i) if (board[i] > 0) { p2Empty = false; break; }
-
     bool over = false;
-    if (p1Empty || p2Empty) {
+    if (sideEmpty(board)) {
         for (int i = 1; i <= 6; ++i) { board[7] += board[i]; board[i] = 0; }
         for (int i = 8; i <= 13; ++i) { board[0] += board[i]; board[i] = 0; }
         over = true;
@@ -87,14 +89,8 @@ int evaluate(const vector<int>& board, int aiPlayer) {
 int minimax(vector<int> board, int player, int depth, int alpha, int beta, int aiPlayer) {
     vector<int> moves = getValidMoves(board, player);
 
-    bool p1Empty = true;
-    for (int i = 1; i <= 6; ++i) if (board[i] > 0) { p1Empty = false; break; }
-    bool p2Empty = true;
-    for (int i = 8; i <= 13; ++i) if (board[i] > 0) { p2Empty = false; break; }
-
-    if (depth == 0 || moves.empty() || p1Empty || p2Empty) {
+    if (depth == 0 || moves.empty() || sideEmpty(board))
         return evaluate(board, aiPlayer);
-    }
 
     bool maximizing = (player == aiPlayer);
     int best = maximizing ? INT_MIN : INT_MAX;
@@ -161,9 +157,7 @@ public:
     const vector<int>& getBoard() const { return board; }
 
     bool isValidMove(int index) const {
-        if (!isOwnPit(currentPlayer, index)) return false;
-        if (board[index] == 0) return false;
-        return true;
+        return isOwnPit(currentPlayer, index) && board[index] > 0;
     }
 
     bool makeMove(int index) {

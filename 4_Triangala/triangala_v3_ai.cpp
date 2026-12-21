@@ -62,8 +62,6 @@ int oppositePit(int idx) {
 
 int CAPTURE_MODE = 1;
 
-int targetPlayer(int player) { return (player % 3) + 1; } // 1->2, 2->3, 3->1
-
 // target oyuncunun ayna kuyusu (2 kisilikteki 7-i gibi)
 int mirroredPitIn(int sourcePlayer, int lastIndex, int targetPlayer) {
     int localIdx0 = lastIndex - pitStart(sourcePlayer);      // 0-5
@@ -93,7 +91,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
     }
 
     if (CAPTURE_MODE == 2) { // SIRADAKI
-        int tgt = targetPlayer(player);
+        int tgt = nextInRotation(player);
         int opp = mirroredPitIn(player, lastIndex, tgt);
         if (board[opp] > 0) {
             board[ownSt] += board[opp] + board[lastIndex];
@@ -269,19 +267,14 @@ ValueVec evaluateLeaf(const vector<int>& board) {
     return v;
 }
 
-ValueVec evaluateTerminal(const vector<int>& board) {
-    // oyun bittiyse direkt hazine farki
-    return evaluateLeaf(board);
-}
-
-using Clock = std::chrono::steady_clock;
+typedef chrono::steady_clock Clock;
 
 // max^n'de alfa-beta yok, onun yerine sure limitli iteratif derinlestirme
 ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point& deadline) {
     bool over;
     if (ELIMINATION_MODE == 1) over = (countActivePlayers(board) <= 1);
     else over = (totalPitStones(board) == 0);
-    if (over) return evaluateTerminal(board);
+    if (over) return evaluateLeaf(board);
     if (depth == 0 || Clock::now() >= deadline) return evaluateLeaf(board);
 
     vector<int> moves = getValidMoves(board, player);
@@ -292,7 +285,7 @@ ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point&
     for (int m : moves) {
         vector<int> nb = board;
         MoveResult res = applyMove(nb, player, m, false);
-        ValueVec childVal = res.gameOver ? evaluateTerminal(nb) : maxN(nb, res.nextPlayer, depth - 1, deadline);
+        ValueVec childVal = res.gameOver ? evaluateLeaf(nb) : maxN(nb, res.nextPlayer, depth - 1, deadline);
         if (childVal[player] > bestOwn) { bestOwn = childVal[player]; best = childVal; }
         if (Clock::now() >= deadline) break; // sure bitti
     }
@@ -303,7 +296,7 @@ ValueVec maxN(vector<int> board, int player, int depth, const Clock::time_point&
 int chooseMaxNMove(const vector<int>& board, int player, int maxDepth, int timeBudgetMs = 2000) {
     vector<int> moves = getValidMoves(board, player);
     int bestMove = moves.front();
-    Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeBudgetMs);
+    Clock::time_point deadline = Clock::now() + chrono::milliseconds(timeBudgetMs);
 
     for (int d = 1; d <= maxDepth; ++d) {
         double bestOwn = -1e18;
@@ -313,7 +306,7 @@ int chooseMaxNMove(const vector<int>& board, int player, int maxDepth, int timeB
             if (Clock::now() >= deadline) { ranOutOfTime = true; break; }
             vector<int> nb = board;
             MoveResult res = applyMove(nb, player, m, false);
-            ValueVec childVal = res.gameOver ? evaluateTerminal(nb) : maxN(nb, res.nextPlayer, d - 1, deadline);
+            ValueVec childVal = res.gameOver ? evaluateLeaf(nb) : maxN(nb, res.nextPlayer, d - 1, deadline);
             if (childVal[player] > bestOwn) { bestOwn = childVal[player]; bestMoveThisDepth = m; }
         }
         if (ranOutOfTime) break;
@@ -328,12 +321,8 @@ int main() {
     cout << "     MANGALA - 3 Kisilik (Local)\n";
     cout << "======================================\n\n";
     cout << "Bir oyuncunun kuyulari boslarsa oyunda ne olsun?\n";
-    cout << "1) Kalici Eleme (UNO tarzi): sirasi tamamen atlanir, kuyulari\n";
-    cout << "   cemberden cikar, bir daha asla tas alamaz.\n";
-    cout << "   [Simulasyon: ilk elenen ort. 2.67/3 sirayla bitiyor - belirgin haksizlik]\n";
-    cout << "2) Canli Kuyu (toparlanabilir): o turda pas gecer ama kuyulari\n";
-    cout << "   cemberde kalir, baskalari tas birakabilir, tekrar oynayabilir.\n";
-    cout << "   [Simulasyon: ilk dusen ort. 2.20/3 sirayla bitiyor - cok daha adil]\n";
+    cout << "1) Kalici eleme (oyundan cikar)\n";
+    cout << "2) Canli kuyu (pas gecer, sonra geri donebilir)\n";
     cout << "Seciminiz: ";
     cin >> ELIMINATION_MODE;
     if (cin.fail() || ELIMINATION_MODE < 1 || ELIMINATION_MODE > 2) {

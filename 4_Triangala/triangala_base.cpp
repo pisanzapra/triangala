@@ -57,8 +57,6 @@ int oppositePit(int idx) {
 
 int CAPTURE_MODE = 1;
 
-int targetPlayer(int player) { return (player % 3) + 1; } // 1->2, 2->3, 3->1
-
 // target oyuncunun ayna kuyusu (2 kisilikteki 7-i gibi)
 int mirroredPitIn(int sourcePlayer, int lastIndex, int targetPlayer) {
     int localIdx0 = lastIndex - pitStart(sourcePlayer);      // 0-5
@@ -82,7 +80,7 @@ void performCapture(vector<int>& board, int player, int lastIndex, bool interact
     }
 
     if (CAPTURE_MODE == 2) { // SIRADAKI
-        int tgt = targetPlayer(player);
+        int tgt = nextInRotation(player);
         int opp = mirroredPitIn(player, lastIndex, tgt);
         if (board[opp] > 0) {
             board[ownSt] += board[opp] + board[lastIndex];
